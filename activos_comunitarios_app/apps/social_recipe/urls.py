@@ -20,5 +20,8 @@ from apps.social_recipe import views
 
 
 urlpatterns = [
-    path('create_recipe', views.create_recipe, name='create_recipe')
+    path('create_recipe', views.create_recipe, name='create_recipe'),
+    path('my-recipes/', views.my_recipes, name='my_recipes'),
+    path('search-patient/', views.search_recipe_patient, name='search_recipe_patient'),
+    path('recipe/<int:receta_id>/pdf', views.download_recipe_pdf, name='download_recipe_pdf'),
 ]

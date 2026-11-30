@@ -25,6 +25,15 @@
 
         {% with current=request.resolver_match.url_name %}
 
+        <div class="px-4 -mb-3">
+            <a href="{% url 'my_recipes' %}" class="flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors
+               {% if current == 'my_recipes' %} active-nav-item
+               {% else %} hover:bg-slate-100 dark:hover:bg-slate-800 text-[#4c739a] dark:text-slate-400 {% endif %}">
+                <span class="material-symbols-outlined">receipt_long</span>
+                <p class="text-sm font-medium">Mis Recetas Sociales</p>
+            </a>
+        </div>
+
         <!-- ===================== -->
         <!-- MENU ADMINISTRADOR -->
         <!-- ===================== -->

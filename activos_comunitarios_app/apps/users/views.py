@@ -4,6 +4,7 @@ from django.http import JsonResponse
 from django.db.models import Q
 from django.contrib.auth.models import User
 from django.contrib import messages
+from django.utils.dateparse import parse_date
 
 from apps.users.models import Usuario
 from apps.social_recipe.models import Paciente
@@ -186,6 +187,70 @@ def create_paciente(request):
     if request.method == 'POST':
         lat = request.POST.get('latitud')
         lng = request.POST.get('longitud')
+        paciente_id = request.POST.get('paciente_id')
+
+        if paciente_id:
+            try:
+                p = Paciente.objects.get(pk=paciente_id)
+            except (Paciente.DoesNotExist, ValueError):
+                return JsonResponse({'success': False, 'message': 'El paciente no existe.'}, status=404)
+
+            rut = request.POST.get('rut', '').strip()
+            nombre = request.POST.get('nombre', '').strip()
+            fecha_nacimiento = parse_date(request.POST.get('fecha_nacimiento', ''))
+            if not rut or not nombre or not fecha_nacimiento:
+                return JsonResponse({
+                    'success': False,
+                    'message': 'El RUT, nombre y fecha de nacimiento son obligatorios y deben ser válidos.'
+                }, status=400)
+            if Paciente.objects.filter(rut=rut).exclude(pk=p.pk).exists():
+                return JsonResponse({
+                    'success': False,
+                    'message': 'Ya existe otro paciente registrado con ese RUT.'
+                }, status=400)
+
+            if lat or lng:
+                if not lat or not lng:
+                    return JsonResponse({
+                        'success': False,
+                        'message': 'Debe proporcionar ambas coordenadas.'
+                    }, status=400)
+                try:
+                    lat, lng = float(lat), float(lng)
+                except (ValueError, TypeError):
+                    return JsonResponse({
+                        'success': False,
+                        'message': 'Las coordenadas enviadas no son válidas.'
+                    }, status=400)
+
+                if (p.latitude, p.longitude) != (lat, lng):
+                    sector_detectado = None
+                    for sector in SectorTerritorial.objects.all():
+                        if sector.geojson and tools.is_point_in_polygon(lat, lng, sector.geojson):
+                            sector_detectado = sector
+                            break
+                    if sector_detectado is None:
+                        return JsonResponse({
+                            'success': False,
+                            'message': 'La ubicación del paciente no pertenece a ningún sector registrado.'
+                        }, status=400)
+                    p.sector = sector_detectado
+                p.latitude = lat
+                p.longitude = lng
+
+            p.rut = rut
+            p.nombre = nombre
+            p.fecha_nacimiento = fecha_nacimiento
+            p.direccion = request.POST.get('direccion', '').strip()
+            p.save()
+
+            return JsonResponse({
+                'success': True,
+                'updated': True,
+                'sector': p.sector.nombre if p.sector else 'Sin sector asignado',
+                'paciente_nombre': p.nombre,
+                'id': p.id
+            })
 
         # Variables por defecto claras
         sector_detectado = None

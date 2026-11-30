@@ -53,6 +53,7 @@ tailwind.config = {
             @apply bg-primary/10 text-primary border-r-4 border-primary font-semibold;
         }
     </style>
+    {% block extra_head %}{% endblock %}
 </head>
 
 <body class="bg-background-light dark:bg-background-dark text-[#0d141b] dark:text-slate-200 transition-colors duration-200">

@@ -87,6 +87,19 @@
 </style>
 
 <main class="max-w-6xl mx-auto px-4 py-8">
+    {% if pdf_recipe %}
+    <div class="mb-4 flex flex-col gap-3 rounded-2xl border border-blue-100 border-l-4 border-l-primary bg-blue-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <p class="text-sm font-semibold text-slate-800">Receta {{ pdf_recipe.codigo_seguimiento }} lista</p>
+            <p class="text-sm text-slate-600">Descargue el PDF de la receta social emitida.</p>
+        </div>
+        <a href="{% url 'download_recipe_pdf' pdf_recipe.id %}" target="_blank" rel="noopener"
+            class="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-bold text-white hover:bg-blue-600">
+            <span class="material-symbols-outlined text-base">download</span>
+            Descargar PDF
+        </a>
+    </div>
+    {% endif %}
     {% if messages %}
     <div class="">
         {% for message in messages %}
@@ -182,12 +195,14 @@
                         <input
                             class="w-full px-6 py-4 text-xl rounded-xl border-slate-200 focus:ring-primary focus:border-primary transition-all"
                             id="rut-search" placeholder="12345678-9" type="text" 
-                            pattern="^[0-9]{7,8}-[0-9kK]{1}$"/
-                            oninput="formatRut(this)"
+                            maxlength="10" autocomplete="off" aria-describedby="rut-feedback"
+                            oninput="formatRut(this); validateRutFeedback(this)"
+                            onkeydown="if (event.key === 'Enter') { event.preventDefault(); searchPatient(); }"
                             required>
                         <button type="button"
                             class="absolute right-3 top-3 bg-primary text-white px-6 py-2 rounded-lg font-medium hover:bg-blue-600 transition-colors"
                             onclick="searchPatient()">Buscar</button>
+                        <p id="rut-feedback" class="mt-2 min-h-[1.25rem] text-left text-sm" role="status" aria-live="polite"></p>
                     </div>
                     <!-- Patient Card (Hidden initially) -->
                     <div class="hidden text-left bg-slate-50 border border-slate-200 rounded-xl p-6 mb-8 animate-fadeIn"
@@ -195,8 +210,9 @@
 
                         <div class="flex items-start gap-4">
                             <div
-                                class="w-16 h-16 bg-slate-200 rounded-full flex items-center justify-center text-slate-500 text-2xl font-bold">
-                                JD
+                                id="patient-initials"
+                                class="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center text-primary text-2xl font-bold">
+                                --
                             </div>
                             <div class="flex-1">
                                 <h3 class="text-lg font-bold text-slate-900">Juan Delgado Pérez</h3>
@@ -215,6 +231,10 @@
                                         <span class="text-slate-700 font-medium">Calle Los Aromos #452, Depto 12</span>
                                     </div>
                                 </div>
+                                <button type="button" onclick="editCurrentPatient()"
+                                    class="mt-5 px-4 py-2 text-sm font-bold text-primary border border-primary rounded-lg hover:bg-blue-50 transition-colors">
+                                    Editar paciente
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -231,45 +251,45 @@
                 <div class="mb-8 flex flex-col md:flex-row justify-between items-end gap-4">
                     <div>
                         <h2 class="text-2xl font-bold text-slate-900 mb-2">Seleccionar Activo Comunitario</h2>
-                        <p class="text-slate-500 text-sm">Activos cercanos al domicilio en Santa Julia</p>
-                    </div>
-                    <div class="flex gap-2">
-                        <select class="rounded-lg border-slate-200 text-sm">
-                            <option>Todas las Categorías</option>
-                            <option>Actividad Física</option>
-                            <option>Talleres Manuales</option>
-                            <option>Apoyo Emocional</option>
-                        </select>
-                        <select class="rounded-lg border-slate-200 text-sm">
-                            <option>Cercanía</option>
-                            <option>Disponibilidad</option>
-                        </select>
+                        <p class="text-slate-500 text-sm">Activos comunitarios aprobados disponibles para prescribir.</p>
                     </div>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8" id="assets-grid">
-                    <!-- Asset Card 1 -->
                     {% for activo in activos %}
                     <div class="group border border-slate-200 rounded-xl overflow-hidden hover:border-primary transition-all cursor-pointer bg-white"
-                        onclick="selectAsset(this, '{{ activo.nombre }}', '{{ activo.id }}')">
-                        <img alt="Yoga"
-                            class="w-full h-40 object-cover grayscale group-hover:grayscale-0 transition-all"
-                            src="https://lh3.googleusercontent.com/aida-public/AB6AXuD2vkSplnlGhsxUzZEKTI-0YnFfehWG0PUzg_VNEGfN8vlUlfcHFl_SipPduIJumNkONPKN0jB77U-qaw807bOjLEOshc2RGAAp5juehoOl04yAQMtHnESyspM3XOReRUEGJ-CxxJay1Gmn7wJZsCkaunXJMRSqILc6eHyMj75bUi5fYxiLwwUO6F2W3ytAlhx3CDmeS8pCoivk0lyQGSOd2a14lPTwvZKpqG3Aga6TpYffNty_23UphEAedlUGfrjudFlLoA642oQ" />
-                        <div class="p-4">
-                            <div class="flex justify-between items-start mb-2">
-                                <span
-                                    class="bg-blue-50 text-primary text-[10px] font-bold uppercase px-2 py-1 rounded">Actividad
-                                    Física</span>
-                                <span class="text-xs font-semibold text-slate-500">450m de distancia</span>
+                        data-asset-id="{{ activo.id }}" data-asset-name="{{ activo.nombre }}"
+                        role="button" tabindex="0" onclick="selectAsset(this)"
+                        onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectAsset(this); }">
+                        <div data-asset-banner
+                            class="relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br from-blue-600 to-cyan-500">
+                            <div class="absolute -right-6 -top-10 h-36 w-36 rounded-full bg-white/10"></div>
+                            <div class="absolute -bottom-16 -left-8 h-40 w-40 rounded-full bg-slate-950/10"></div>
+                            <span data-asset-initials
+                                aria-label="Iniciales de {{ activo.nombre }}"
+                                class="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-white/30 bg-white/15 text-3xl font-black tracking-widest text-white shadow-xl backdrop-blur-sm">
+                                AC
+                            </span>
+                        </div>
+                        <div class="p-5">
+                            <div class="flex flex-wrap gap-2 mb-3">
+                                <span class="bg-blue-50 text-primary text-[10px] font-bold uppercase px-2 py-1 rounded">
+                                    {{ activo.get_tipo_activo_display|default:"Tipo no especificado" }}
+                                </span>
+                                <span class="bg-slate-100 text-slate-600 text-[10px] font-bold uppercase px-2 py-1 rounded">
+                                    {{ activo.get_categoria_mais_display|default:"Categoría no especificada" }}
+                                </span>
                             </div>
-                            <h4 class="font-bold text-slate-900 mb-1">Taller de Yoga Adulto Mayor</h4>
-                            <p class="text-slate-500 text-xs line-clamp-2">Mejora de movilidad y equilibrio en sede
-                                vecinal 14.
-                                Monitoreado por kinesiólogo.</p>
-                            <div class="mt-4 flex items-center text-xs text-slate-400 gap-2">
-                                <span class="flex items-center gap-1">🕒 Mar-Jue 10:00</span>
-                                <span>•</span>
-                                <span>Gratuito</span>
-                            </div>
+                            <h4 class="font-bold text-slate-900 mb-2">{{ activo.nombre }}</h4>
+                            <p class="text-slate-500 text-xs line-clamp-3 mb-4">
+                                {{ activo.descripcion|default:"Sin descripción registrada." }}
+                            </p>
+                            <dl class="space-y-2 text-xs text-slate-500">
+                                <div><dt class="inline font-semibold">Dirección:</dt> <dd class="inline">{{ activo.direccion|default:"No registrada" }}{% if activo.comuna %}, {{ activo.comuna }}{% endif %}</dd></div>
+                                <div><dt class="inline font-semibold">Horario:</dt> <dd class="inline">{{ activo.horario|default:"No especificado" }}</dd></div>
+                                <div><dt class="inline font-semibold">Financiamiento:</dt> <dd class="inline">{{ activo.get_tipo_financiamiento_display|default:"No especificado" }}</dd></div>
+                                <div><dt class="inline font-semibold">Población:</dt> <dd class="inline">{{ activo.get_poblacion_objetivo_display|default:"No especificada" }}</dd></div>
+                                <div><dt class="inline font-semibold">Inscripción:</dt> <dd class="inline">{% if activo.requiere_inscripcion %}Requerida{% else %}No requerida{% endif %}</dd></div>
+                            </dl>
                         </div>
                     </div>
                     {% endfor %}
@@ -309,9 +329,14 @@
                                         class="w-full rounded-xl border-slate-200 focus:ring-primary focus:border-primary"
                                         id="frequency">
                                         <option>1 vez por semana</option>
-                                        <option selected="">2 veces por semana</option>
+                                        <option selected>2 veces por semana</option>
+                                        <option>3 veces por semana</option>
+                                        <option>4 veces por semana</option>
+                                        <option>5 veces por semana (días hábiles)</option>
                                         <option>Diario</option>
-                                        <option>Fin de semana</option>
+                                        <option>Fines de semana</option>
+                                        <option>1 vez al mes</option>
+                                        <option>Según disponibilidad del paciente</option>
                                     </select>
                                 </div>
                                 <div>
@@ -319,9 +344,18 @@
                                     <select name="duracion"
                                         class="w-full rounded-xl border-slate-200 focus:ring-primary focus:border-primary"
                                         id="duration">
+                                        <option>4 semanas</option>
+                                        <option>6 semanas</option>
+                                        <option>8 semanas</option>
+                                        <option>12 semanas</option>
+                                        <option>1 mes</option>
+                                        <option>2 meses</option>
                                         <option>3 meses</option>
-                                        <option selected="">Indefinido</option>
+                                        <option>6 meses</option>
+                                        <option>12 meses</option>
                                         <option>Ciclo de 8 sesiones</option>
+                                        <option>Ciclo de 12 sesiones</option>
+                                        <option selected>Indefinido</option>
                                     </select>
                                 </div>
                             </div>
@@ -360,8 +394,7 @@
                                     <div class="space-y-4 mb-6">
                                         <div class="border-b border-slate-100 pb-2">
                                             <p class="text-[9px] text-slate-400 uppercase font-bold">Paciente</p>
-                                            <p class="text-sm font-bold text-slate-800" id="preview-name">Juan Delgado
-                                                P.</p>
+                                            <p class="text-sm font-bold text-slate-800" id="preview-name">Seleccione un paciente...</p>
                                         </div>
                                         <div class="border-b border-slate-100 pb-2">
                                             <p class="text-[9px] text-slate-400 uppercase font-bold">Actividad Prescrita
@@ -402,21 +435,24 @@
                                             <div class="text-center">
                                                 <p
                                                     class="text-[9px] font-black text-slate-500 uppercase tracking-tighter">
-                                                    Formato de Impresión</p>
-                                                <p class="text-[8px] text-slate-400 leading-tight">Documento oficial A4
-                                                    con<br>timbre y firma digital</p>
+                                                    Receta Social</p>
+                                                {% if pdf_recipe %}
+                                                <a href="{% url 'download_recipe_pdf' pdf_recipe.id %}" target="_blank" rel="noopener"
+                                                    class="mt-2 inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white hover:bg-blue-600">
+                                                    <span class="material-symbols-outlined text-sm">download</span>
+                                                    Descargar PDF
+                                                </a>
+                                                {% else %}
+                                                <p class="text-[8px] text-slate-400 leading-tight">
+                                                    Emita la receta para habilitar la descarga.
+                                                </p>
+                                                {% endif %}
                                             </div>
-                                        </div>
-
-                                        <div
-                                            class="absolute -top-2 -right-2 bg-emerald-500 text-white rounded-full p-1 shadow-lg opacity-0 group-hover/pdf:opacity-100 transition-all transform translate-y-2 group-hover/pdf:translate-y-0">
-                                            <span class="material-symbols-outlined text-xs">download</span>
                                         </div>
                                     </div>
                                     <div class="mt-6 text-center">
-                                        <p class="text-[10px] text-slate-400">Emitido por: Dr. Ricardo Lagos<br />CESFAM
-                                            Santa
-                                            Julia</p>
+                                        <p class="text-[10px] text-slate-400">Emitido por: {{ request.user.usuario.fullname|default:request.user.get_full_name }}</p>
+                                        <p class="text-[10px] text-slate-400">{{ request.user.usuario.cesfam.nombre|default:"" }}</p>
                                     </div>
                                 </div>
                                 <!-- END: Live Preview Card -->
@@ -530,17 +566,22 @@
     // --- VARIABLES GLOBALES DEL MAPA ---
     let miniMap = null;
     let miniMarker = null;
+    let pacienteActual = null;
+    let modalLocation = null;
 
     function initMiniMap() {
         const mapContainer = document.getElementById('mini-map');
         if (!mapContainer) return;
 
         if (miniMap) {
+            const coords = modalLocation || [-33.045, -71.443];
+            miniMap.setView(coords, modalLocation ? 16 : 15);
+            miniMarker.setLatLng(coords);
             setTimeout(() => { miniMap.invalidateSize(); }, 100);
             return;
         }
 
-        const coords = [-33.045, -71.443];
+        const coords = modalLocation || [-33.045, -71.443];
 
         miniMap = L.map('mini-map', {
             zoomControl: true,
@@ -619,11 +660,29 @@
     }
 
     // --- MANEJO DEL MODAL (UNIFICADO) ---
-    function openModal(rut = '') {
+    function openModal(rut = '', paciente = null) {
         const modal = document.getElementById('modal-paciente');
         const rutInput = document.getElementById('modal-rut');
+        const form = document.getElementById('form-registro-rapido');
+        const submitButton = document.getElementById('modal-submit-btn');
 
+        if (!paciente) {
+            form.reset();
+            document.getElementById('modal-paciente-id').value = '';
+        } else {
+            document.getElementById('modal-paciente-id').value = paciente.id;
+            document.getElementById('modal-nombre').value = paciente.nombre || '';
+            document.getElementById('modal-fecha-nacimiento').value = paciente.fecha_nacimiento || '';
+            document.getElementById('modal-direccion').value = paciente.direccion || '';
+        }
         if (rut) rutInput.value = rut;
+        modalLocation = paciente && paciente.latitude != null && paciente.longitude != null
+            ? [paciente.latitude, paciente.longitude]
+            : null;
+        document.getElementById('modal-latitud').value = modalLocation ? modalLocation[0] : '';
+        document.getElementById('modal-longitud').value = modalLocation ? modalLocation[1] : '';
+        document.getElementById('modal-title').innerText = paciente ? 'Editar Paciente' : 'Nuevo Paciente';
+        submitButton.innerText = paciente ? 'Actualizar Paciente' : 'Guardar Paciente';
 
         modal.classList.remove('hidden');
 
@@ -631,6 +690,10 @@
         setTimeout(() => {
             initMiniMap();
             miniMap.invalidateSize();
+            if (modalLocation) {
+                miniMap.setView(modalLocation, 16);
+                miniMarker.setLatLng(modalLocation);
+            }
         }, 300);
     }
 
@@ -660,7 +723,8 @@
                 document.getElementById('rut-search').value = formData.get('rut');
                 await searchPatient();
 
-                alert(`✅ Paciente ${data.paciente_nombre} registrado con éxito en el sector ${data.sector}`);
+                const action = data.updated ? 'actualizado' : 'registrado';
+                alert(`✅ Paciente ${data.paciente_nombre} ${action} con éxito en el sector ${data.sector}`);
             } else {
                 // Mostramos el mensaje exacto enviado desde el backend
                 alert("⚠️ No se pudo registrar: " + (data.message || "Error desconocido en el servidor"));
@@ -713,22 +777,29 @@
         const rutInput = document.getElementById('rut-search');
         const rut = rutInput.value.trim();
         if (!rut) return;
+        if (!validateRutFeedback(rutInput)) {
+            rutInput.focus();
+            return;
+        }
 
         try {
             // URL corregida para que coincida con tu vista get_paciente
-            const response = await fetch(`{% url 'get_paciente' %}?rut=${rut}`);
+            const response = await fetch(`{% url 'search_recipe_patient' %}?rut=${encodeURIComponent(rut)}`);
             const data = await response.json();
 
-            if (data.success) {
+            if (response.ok && data.success) {
+                pacienteActual = data;
                 actualizarUIConPaciente(data);
-            } else {
+            } else if (response.status === 404) {
                 if (confirm("Paciente no encontrado. ¿Deseas registrarlo ahora?")) {
                     openModal(rut);
                 }
+            } else {
+                alert(data.message || "No se pudo buscar el paciente.");
             }
-        } catch (e) {
-            console.error("Error al buscar:", e);
-            alert("Error de conexión al buscar paciente");
+        } catch (error) {
+            console.error("Error al buscar:", error);
+            alert("No se pudo completar la búsqueda del paciente. Verifique la conexión e inténtelo nuevamente.");
         }
     }
 
@@ -741,6 +812,7 @@
         document.getElementById('preview-name').innerText = paciente.nombre;
         card.querySelector('h3').innerText = paciente.nombre;
         card.querySelector('p').innerText = `RUT: ${paciente.rut}`;
+        document.getElementById('patient-initials').innerText = getPatientInitials(paciente.nombre);
 
         // Llenar detalles (Edad, Sector, Dirección)
         const details = card.querySelectorAll('.text-slate-700');
@@ -771,22 +843,71 @@
         nextBtn.classList.add('bg-primary', 'text-white');
     }
 
+    function editCurrentPatient() {
+        if (pacienteActual) {
+            openModal(pacienteActual.rut, pacienteActual);
+        }
+    }
 
     // --- PASO 2: SELECCIÓN DE ACTIVO ---
-    function selectAsset(element, name, id) {
+    function selectAsset(element) {
         document.querySelectorAll('#assets-grid > div').forEach(card => {
             card.classList.remove('ring-4', 'ring-primary', 'border-primary');
         });
         element.classList.add('ring-4', 'ring-primary', 'border-primary');
 
-        document.getElementById('hidden-activo-id').value = id;
-        document.getElementById('preview-asset').innerText = name;
+        document.getElementById('hidden-activo-id').value = element.dataset.assetId;
+        document.getElementById('preview-asset').innerText = element.dataset.assetName;
 
         const nextBtn = document.getElementById('next-2');
         nextBtn.disabled = false;
         nextBtn.classList.remove('bg-slate-100', 'text-slate-400', 'cursor-not-allowed');
         nextBtn.classList.add('bg-primary', 'text-white');
     }
+
+    // Inicial del nombre + inicial del primer apellido (con 4+ palabras: nombres compuestos)
+    function getPatientInitials(name) {
+        const connectors = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y']);
+        const words = (name || '').trim().split(/\s+/).filter(w => w && !connectors.has(w.toLocaleLowerCase('es')));
+        if (!words.length) return '?';
+        if (words.length === 1) return Array.from(words[0])[0].toLocaleUpperCase('es');
+        const surname = words.length >= 4 ? words[2] : words[1];
+        return (Array.from(words[0])[0] + Array.from(surname)[0]).toLocaleUpperCase('es');
+    }
+
+    function getAssetInitials(name) {
+        const wordsToIgnore = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e']);
+        const words = name.trim().split(/\s+/).filter(Boolean);
+        const keyWords = words.filter(word => !wordsToIgnore.has(word.toLocaleLowerCase('es')));
+        const selectedWords = keyWords.length ? keyWords : words;
+
+        if (!selectedWords.length) return 'AC';
+        if (selectedWords.length === 1) {
+            return Array.from(selectedWords[0]).slice(0, 2).join('').toLocaleUpperCase('es');
+        }
+        return selectedWords.slice(0, 2)
+            .map(word => Array.from(word)[0])
+            .join('')
+            .toLocaleUpperCase('es');
+    }
+
+    const assetBannerColors = [
+        ['#1d4ed8', '#06b6d4'],
+        ['#047857', '#34d399'],
+        ['#6d28d9', '#a78bfa'],
+        ['#c2410c', '#f59e0b'],
+        ['#be123c', '#fb7185'],
+    ];
+    document.querySelectorAll('[data-asset-banner]').forEach((banner) => {
+        const card = banner.closest('[data-asset-name]');
+        const name = card.dataset.assetName;
+        const colorIndex = Array.from(name).reduce((sum, character) => sum + character.charCodeAt(0), 0)
+            % assetBannerColors.length;
+        const [startColor, endColor] = assetBannerColors[colorIndex];
+
+        banner.style.background = `linear-gradient(135deg, ${startColor}, ${endColor})`;
+        banner.querySelector('[data-asset-initials]').innerText = getAssetInitials(name);
+    });
 
     // --- PASO 3: LIVE PREVIEW ---
     document.getElementById('health-goal').addEventListener('input', (e) => {
@@ -857,6 +978,45 @@
         // Insertar la alerta al principio del contenedor
         alertContainer.insertAdjacentHTML('afterbegin', alertHTML);
     }
+    // Módulo 11: devuelve el dígito verificador esperado para el cuerpo del RUT
+    function rutCheckDigit(body) {
+        let sum = 0, factor = 2;
+        for (let i = body.length - 1; i >= 0; i--) {
+            sum += Number(body[i]) * factor;
+            factor = factor === 7 ? 2 : factor + 1;
+        }
+        const result = 11 - (sum % 11);
+        return result === 11 ? '0' : result === 10 ? 'K' : String(result);
+    }
+
+    function isValidRut(value) {
+        const clean = value.replace(/[^0-9kK]/g, '').toUpperCase();
+        if (!/^\d{7,8}[0-9K]$/.test(clean)) return false;
+        return clean.slice(-1) === rutCheckDigit(clean.slice(0, -1));
+    }
+
+    function validateRutFeedback(input) {
+        const feedback = document.getElementById('rut-feedback');
+        const clean = input.value.replace(/[^0-9kK]/g, '');
+        const classes = {
+            neutral: 'text-slate-400',
+            error: 'text-rose-600',
+            ok: 'text-emerald-600'
+        };
+        const show = (type, text) => {
+            feedback.className = `mt-2 min-h-[1.25rem] text-left text-sm ${classes[type]}`;
+            feedback.textContent = text;
+            input.classList.toggle('border-rose-500', type === 'error');
+            input.classList.toggle('border-emerald-500', type === 'ok');
+        };
+
+        if (!clean) { show('neutral', ''); return false; }
+        if (clean.length < 8) { show('neutral', 'Siga ingresando el RUT…'); return false; }
+        if (isValidRut(input.value)) { show('ok', '✓ RUT válido'); return true; }
+        show('error', '✗ RUT inválido: el dígito verificador no coincide.');
+        return false;
+    }
+
     function formatRut(input) {
         // 1. Quitar todo lo que no sea número o 'k' / 'K'
         let value = input.value.replace(/[^0-9kK]/g, '').toUpperCase();

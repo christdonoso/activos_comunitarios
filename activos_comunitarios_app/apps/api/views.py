@@ -1,5 +1,8 @@
 from ..comunity_assets.models import ComunityAsset
+from django.db.models import Value
+from django.db.models.functions import Replace, Upper
 from django.http import JsonResponse
+from django.utils import timezone
 from ..social_recipe.models import Paciente, SocialRecipe
 from ..sectorization.models import SectorTerritorial,Cesfam
 
@@ -7,21 +10,27 @@ from utilities import tools
 # Create your views here.
 
 
-def get_all_valid_assets(request):
+def _serialize_asset(asset):
+    return {
+        'asset_id': asset.id,
+        'name': asset.nombre,
+        'lat': asset.latitude,
+        'lng': asset.longitude,
+        'description': asset.descripcion,
+        'category': asset.tipo_activo,
+        'type_display': asset.get_tipo_activo_display() if asset.tipo_activo else None,
+        'categoria_mais': asset.categoria_mais,
+        'direccion': asset.direccion or 'Dirección no informada',
+        'horario': asset.horario,
+        'accesible_silla': asset.accesibilidad_silla_ruedas,
+        'baño_accesible': asset.baño_accesible,
+        'estacionamiento': asset.estacionamiento_general or asset.estacionamiento_discapacidad,
+    }
 
+
+def get_all_valid_assets(request):
     assets_db = ComunityAsset.objects.filter(estado='aprobado')
-    assets_list = [
-        {   
-            'asset_id':asset.id,
-            'name': asset.nombre,
-            'lat': asset.latitude,
-            'lng': asset.longitude,
-            'description': asset.descripcion,
-            'category':asset.tipo_activo
-        }
-        for asset in assets_db
-    ]
-    return JsonResponse({'assets': assets_list})
+    return JsonResponse({'assets': [_serialize_asset(asset) for asset in assets_db]})
 
 
 def get_assets_by_category(request):
@@ -30,20 +39,7 @@ def get_assets_by_category(request):
         estado='aprobado',
         tipo_activo=category
     )
-
-    assets_list = [
-        {
-            'asset_id': asset.id,
-            'name': asset.nombre,
-            'lat': asset.latitude,
-            'lng': asset.longitude,
-            'description': asset.descripcion,
-            'category': asset.tipo_activo
-        }
-        for asset in assets_db
-    ]
-
-    return JsonResponse({'assets': assets_list})
+    return JsonResponse({'assets': [_serialize_asset(asset) for asset in assets_db]})
 
 
 def get_paciente(request):
@@ -60,6 +56,9 @@ def get_paciente(request):
             'nombre': p.nombre,
             'rut': p.rut,
             'edad': tools.calcular_edad(p.fecha_nacimiento),
+            'fecha_nacimiento': p.fecha_nacimiento.isoformat(),
+            'latitude': p.latitude,
+            'longitude': p.longitude,
             
             # Validamos si p.sector existe antes de acceder a sus propiedades
             'sector': p.sector.nombre if p.sector else 'Sin sector asignado',
@@ -73,66 +72,74 @@ def get_paciente(request):
     
 
 def get_social_recipe(request):
+    # Normaliza el RUT: sin puntos, guiones ni espacios
+    rut_limpio = ''.join(c for c in request.GET.get('rut', '').upper() if c.isalnum())
+    if not rut_limpio:
+        return JsonResponse({"success": False, "message": "Debe ingresar un RUT."}, status=400)
 
-    # 1. Limpieza del RUT: eliminamos puntos, guiones y espacios
-    rut_limpio = request.GET.get('rut').replace(".", "")
-    print(rut_limpio)
     try:
-        # 2. Buscamos al paciente por el RUT limpio
-        paciente = Paciente.objects.get(rut=rut_limpio)
-        
-        # 3. Obtenemos la última receta emitida para este paciente
-        # Usamos select_related para traer los datos del Activo de forma eficiente
-        receta = SocialRecipe.objects.filter(paciente=paciente).select_related('activo').latest('fecha_emision')
-        
-        # 4. Mapeo de categorías: 
-        # Tu modelo usa 'estres', pero el frontend usa 'promocion_estres'. 
-        # Ajustamos esto aquí para que el JS active el filtro correcto.
+        paciente = Paciente.objects.select_related('sector').annotate(
+            rut_normalizado=Upper(Replace(Replace('rut', Value('.'), Value('')), Value('-'), Value('')))
+        ).get(rut_normalizado=rut_limpio)
+
+        recetas = SocialRecipe.objects.filter(paciente=paciente).select_related('activo').order_by('-fecha_emision')
+        if not recetas:
+            return JsonResponse({
+                "success": False,
+                "message": "Paciente encontrado, pero no tiene una receta social asignada todavía."
+            }, status=404)
+
+        # El frontend usa ids de filtro distintos a los del modelo
         mapeo_frontend = {
             'estres': 'promocion_estres',
             'deporte': 'promocion_deporte',
             'social': 'participacion_social',
             'taller': 'promocion_taller',
         }
-        
-        categoria_front = mapeo_frontend.get(receta.activo.categoria_mais, 'otro')
 
-        data = {
-            "success": True,
-            "paciente": {
-                "nombre": paciente.nombre,
-                "sector": paciente.sector.nombre or "No asignado",
-            },
-            "receta": {
+        recetas_data = [
+            {
                 "codigo": receta.codigo_seguimiento,
+                "fecha": timezone.localtime(receta.fecha_emision).strftime('%d/%m/%Y'),
                 "objetivo": receta.objetivo_salud,
                 "frecuencia": receta.frecuencia,
                 "duracion": receta.duracion,
                 "nombre_activo": receta.activo.nombre,
                 "id_activo": receta.activo.id,
-                "categoria_front": categoria_front, # El ID que el JS usará para filtrar
+                "categoria_front": mapeo_frontend.get(receta.activo.categoria_mais, 'otro'),
                 "lat": receta.activo.latitude,
                 "lng": receta.activo.longitude,
+                "acc_silla": receta.activo.accesibilidad_silla_ruedas,
+                "baño_acc": receta.activo.baño_accesible,
+                "parking": receta.activo.estacionamiento_general or receta.activo.estacionamiento_discapacidad,
             }
-        }
-        return JsonResponse(data)
+            for receta in recetas
+        ]
+
+        return JsonResponse({
+            "success": True,
+            "paciente": {
+                "nombre": paciente.nombre,
+                "sector": paciente.sector.nombre if paciente.sector else "No asignado",
+            },
+            "recetas": recetas_data,
+        })
 
     except Paciente.DoesNotExist:
         return JsonResponse({
-            "success": False, 
+            "success": False,
             "message": "El RUT ingresado no existe en nuestra base de datos de pacientes."
         }, status=404)
-    
-    except SocialRecipe.DoesNotExist:
+
+    except Paciente.MultipleObjectsReturned:
         return JsonResponse({
-            "success": False, 
-            "message": "Paciente encontrado, pero no tiene una receta social asignada todavía."
-        }, status=404)
-        
-    except Exception as e:
-        # Captura errores inesperados para que la app no se caiga
+            "success": False,
+            "message": "Hay más de un paciente con ese RUT; contacte a su CESFAM."
+        }, status=409)
+
+    except Exception:
         return JsonResponse({
-            "success": False, 
+            "success": False,
             "message": "Error interno del servidor al procesar la solicitud."
         }, status=500)
 

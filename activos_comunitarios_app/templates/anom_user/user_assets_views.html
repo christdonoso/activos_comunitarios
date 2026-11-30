@@ -140,15 +140,67 @@
 
 </main>
 
-<script src="{% static 'js/map_handler.js' %}"></script>
-<script src="{% static 'js/map_search.js' %}"></script>
-<script src="{% static 'js/map_filter.js' %}"></script>
+<script src="{% static 'js/map_handler.js' %}?v=3"></script>
+<script src="{% static 'js/map_search.js' %}?v=3"></script>
+
 
 <script>
     document.addEventListener('DOMContentLoaded', () => {
         const miMapa = new CommunityMap('map');
         window.miMapa = miMapa; 
         const buscador = new MapSearch(miMapa, 'search-input');
+
+        // --- Filtros: chips superiores, "Enfoque MAIS" y categorías ---
+        const chipToMais = {
+            promocion_estres: 'estres',
+            promocion_deporte: 'deporte',
+            participacion_social: 'social',
+            promocion_taller: 'taller'
+        };
+        const maisButtons = document.querySelectorAll('[data-mais]');
+        const chipButtons = document.querySelectorAll('#category-filters [data-category]');
+        const counter = document.getElementById('filter-result-count');
+
+        function paintMais(active) {
+            chipButtons.forEach(b => {
+                const on = chipToMais[b.dataset.category] === active;
+                b.classList.toggle('ring-4', on);
+                b.classList.toggle('ring-primary/30', on);
+                b.classList.toggle('scale-105', on);
+            });
+            maisButtons.forEach(b => {
+                const on = b.dataset.mais === active;
+                b.classList.toggle('ring-2', on);
+                b.classList.toggle('ring-primary', on);
+            });
+        }
+
+        function selectMais(mais) {
+            const next = miMapa.filters.mais === mais ? null : mais;
+            miMapa.setMaisFilter(next);
+            paintMais(next);
+        }
+
+        chipButtons.forEach(b => b.addEventListener('click', () => selectMais(chipToMais[b.dataset.category])));
+        maisButtons.forEach(b => b.addEventListener('click', () => selectMais(b.dataset.mais)));
+        document.querySelectorAll('input[data-tipo]').forEach(input => {
+            input.addEventListener('change', () => miMapa.toggleTypeFilter(input.dataset.tipo, input.checked));
+        });
+
+        miMapa.onFiltersApplied = (count) => {
+            const active = miMapa.filters.mais || miMapa.filters.types.size;
+            if (counter) counter.textContent = active ? `${count} activo(s) encontrado(s)` : '';
+        };
+        window.setMapMais = (mais) => {
+            if (typeof miMapa.setMaisFilter !== 'function') return;
+            miMapa.setMaisFilter(mais);
+            paintMais(mais);
+        };
+        window.resetMapFilters = () => {
+            miMapa.clearFilters();
+            paintMais(null);
+            document.querySelectorAll('input[data-tipo]').forEach(i => { i.checked = false; });
+        };
     });
 </script>
 {% endblock %}

@@ -115,9 +115,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Feedback visual de botón seleccionado
             document.querySelectorAll('.category-filter').forEach(b => {
-                b.classList.remove('bg-primary/10', 'text-primary', 'ring-2', 'ring-primary/20');
+                b.classList.remove('bg-primary/10', 'text-primary', 'font-bold');
+                b.classList.add('text-slate-700');
             });
-            button.classList.add('bg-primary/10', 'text-primary');
+            button.classList.remove('text-slate-700');
+            button.classList.add('bg-primary/10', 'text-primary', 'font-bold');
 
             loadAssets(category);
         });

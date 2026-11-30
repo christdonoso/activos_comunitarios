@@ -24,6 +24,12 @@ class CommunityMap {
             'establecimiento_salud': 'bg-rose-500',
             'organizacion_deportiva': 'bg-blue-500',
             'centro_cultural': 'bg-amber-500',
+            'establecimiento_educacional': 'bg-sky-500',
+            'grupo_apoyo': 'bg-pink-500',
+            'programa_municipal': 'bg-indigo-500',
+            'organizacion_adulto_mayor': 'bg-orange-500',
+            'organizacion_juvenil': 'bg-teal-500',
+            'red_vecinal': 'bg-cyan-600',
             'otro': 'bg-slate-500'
         };
 
@@ -34,12 +40,19 @@ class CommunityMap {
             'establecimiento_educacional': 'school',
             'organizacion_deportiva': 'sports_soccer',
             'centro_cultural': 'theater_comedy',
+            'grupo_apoyo': 'volunteer_activism',
+            'programa_municipal': 'account_balance',
+            'organizacion_adulto_mayor': 'elderly',
+            'organizacion_juvenil': 'sentiment_satisfied',
+            'red_vecinal': 'home_work',
             'otro': 'location_on'
         };
 
+        this.assetsData = [];
+        this.filters = { mais: null, types: new Set() };
         this.map = null;
         this.markersLayer = L.layerGroup();
-        this.tilesLimpio = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: '&copy; CartoDB' });
+        this.tilesLimpio = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=cb1_43px_1_9698a80321fb94af19079cae', { attribution: '&copy; CartoDB' });
         this.tilesNormal = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' });
 
         this.init();
@@ -122,18 +135,42 @@ class CommunityMap {
         return this.esMapaLimpio;
     }
 
-    async loadAssets(category = null) {
-        let url = this.config.apiUrl;
-        if (category) url = `/api/get_assets_by_category?category=${category}`;
-
+    async loadAssets() {
         try {
-            const response = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const response = await fetch(this.config.apiUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
             const data = await response.json();
 
-            this.assetsData = data.assets; // Guardamos para el buscador
-
-            this.renderMarkers(data.assets);
+            this.assetsData = data.assets; // Guardamos para el buscador y los filtros
+            this.applyFilters();
         } catch (e) { console.error("Error:", e); }
+    }
+
+    // Filtros: categoría MAIS (un valor) y tipos de activo (varios)
+    setMaisFilter(mais) {
+        this.filters.mais = mais || null;
+        this.applyFilters();
+    }
+
+    toggleTypeFilter(type, active) {
+        if (active) this.filters.types.add(type);
+        else this.filters.types.delete(type);
+        this.applyFilters();
+    }
+
+    clearFilters() {
+        this.filters.mais = null;
+        this.filters.types.clear();
+        this.applyFilters();
+    }
+
+    applyFilters() {
+        const { mais, types } = this.filters;
+        const filtered = (this.assetsData || []).filter(asset =>
+            (!mais || asset.categoria_mais === mais) &&
+            (!types.size || types.has(asset.category))
+        );
+        this.renderMarkers(filtered);
+        if (typeof this.onFiltersApplied === 'function') this.onFiltersApplied(filtered.length);
     }
 
     renderMarkers(assets) {
