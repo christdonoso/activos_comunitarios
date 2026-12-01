@@ -46,3 +46,13 @@ class SocialRecipe(models.Model):
 
     def __str__(self):
         return f"Receta {self.codigo_seguimiento} - {self.paciente.nombre}"
+
+
+class RecipeProgress(models.Model):
+    receta = models.ForeignKey(SocialRecipe, on_delete=models.CASCADE, related_name='avances')
+    fecha_actividad = models.DateField()
+    descripcion = models.TextField(max_length=2000)
+    fecha_registro = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-fecha_actividad', '-fecha_registro', '-id']

@@ -133,5 +133,5 @@ def download_recipe_pdf(request, receta_id):
 def my_recipes(request):
     recetas = SocialRecipe.objects.filter(
         profesional__user_id=request.user.pk
-    ).select_related('paciente', 'activo').order_by('-fecha_emision')
+    ).select_related('paciente', 'activo').prefetch_related('avances').order_by('-fecha_emision')
     return render(request, 'social_recipe/my_recipes.html', {'recetas': recetas})

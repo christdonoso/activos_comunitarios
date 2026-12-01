@@ -42,6 +42,9 @@
                     <p class="text-[11px] text-slate-600 dark:text-slate-400 mb-3 font-medium">
                         Si tu médico te recomendó una actividad comunitaria, valídala aquí para encontrar tu grupo.
                     </p>
+                    <p class="text-[11px] text-slate-600 dark:text-slate-400 mb-3">
+                        El acceso usa solo tu RUT: cualquier persona que lo conozca puede consultar y registrar avances.
+                    </p>
                     <button onclick="showRutInput()"
                         class="w-full py-2.5 bg-primary text-white text-xs font-black rounded-xl hover:bg-primary/90 transition-all shadow-md">
                         VALIDAR RECOMENDACIÓN
@@ -153,6 +156,8 @@
 </aside>
 
 <script>
+    let recetaRut = '';
+
     function showRutInput() {
         const initView = document.getElementById('receta-init-view');
         const inputView = document.getElementById('receta-input-view');
@@ -180,10 +185,11 @@
         btn.disabled = true;
 
         try {
-            const response = await fetch(`/api/get_social_recipe?rut=${rutParaUrl}`);
+            const response = await fetch(`{% url 'get_social_recipe' %}?rut=${encodeURIComponent(rutParaUrl)}`);
             const data = await response.json();
 
             if (data.success) {
+                recetaRut = rutParaUrl;
                 handleRecetaFound(data);
                 localStorage.setItem('mais_user_rut', rutParaUrl);
                 localStorage.setItem('mais_user_name', data.paciente.nombre);
@@ -205,6 +211,15 @@
         return div.innerHTML;
     }
 
+    function renderAvances(avances) {
+        if (!avances.length) return '<p class="text-xs text-slate-500">Aún no has registrado actividades.</p>';
+        return `<ul class="space-y-2">${avances.map(avance => `
+            <li class="rounded-lg bg-slate-50 dark:bg-slate-900 p-2 text-xs">
+                <strong>${escapeHtml(avance.fecha)}</strong>
+                <p class="whitespace-pre-wrap break-words">${escapeHtml(avance.descripcion)}</p>
+            </li>`).join('')}</ul>`;
+    }
+
     function renderRecetaCard(receta, index) {
         const iniciales = receta.nombre_activo
             .split(/\s+/)
@@ -217,7 +232,7 @@
             `<span class="material-symbols-outlined text-lg ${on ? 'text-emerald-500' : 'text-slate-200 dark:text-slate-700'}" title="${title}">${icon}</span>`;
 
         return `
-            <div class="receta-card bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-xl shadow-primary/10 overflow-hidden cursor-pointer hover:border-primary transition-colors"
+            <div class="receta-card bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-xl shadow-primary/10 overflow-hidden"
                 data-receta-index="${index}">
                 <div class="flex items-center gap-3 p-4 border-b border-slate-100 dark:border-slate-700">
                     <div class="size-12 shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center text-primary font-black">${escapeHtml(iniciales)}</div>
@@ -250,7 +265,23 @@
                         ${accIcon(receta.acc_silla, 'accessible', 'Silla de Ruedas')}
                         ${accIcon(receta.baño_acc, 'wc', 'Baño Adaptado')}
                         ${accIcon(receta.parking, 'local_parking', 'Estacionamiento')}
-                        <span class="ml-auto text-[9px] font-black text-primary uppercase tracking-widest">Ver en mapa</span>
+                        <button type="button" class="ver-en-mapa ml-auto text-[9px] font-black text-primary uppercase tracking-widest">Ver en mapa</button>
+                    </div>
+                    <div class="mt-4 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <h5 class="mb-2 text-xs font-bold">Mis actividades registradas</h5>
+                        <div class="avances-lista">${renderAvances(receta.avances)}</div>
+                        <form class="avance-form mt-3 space-y-2">
+                            {% csrf_token %}
+                            <label class="block text-xs font-bold">Fecha de la actividad
+                                <input name="fecha_actividad" type="date" required class="mt-1 w-full rounded-lg text-sm">
+                            </label>
+                            <label class="block text-xs font-bold">¿Qué hiciste en el lugar?
+                                <textarea name="descripcion" required maxlength="2000" rows="3" class="mt-1 w-full rounded-lg text-sm"></textarea>
+                            </label>
+                            <p class="text-[11px] text-slate-500">Este registro será visible para el profesional que emitió la receta.</p>
+                            <button type="submit" class="w-full rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white">Registrar actividad</button>
+                            <p class="avance-mensaje text-xs" role="status" aria-live="polite"></p>
+                        </form>
                     </div>
                 </div>
             </div>`;
@@ -308,14 +339,47 @@
         `;
 
         container.querySelectorAll('.receta-card').forEach(card => {
-            card.addEventListener('click', () => focusReceta(recetas[Number(card.dataset.recetaIndex)]));
+            const receta = recetas[Number(card.dataset.recetaIndex)];
+            card.querySelector('.ver-en-mapa').addEventListener('click', () => focusReceta(receta));
+            card.querySelector('.avance-form').addEventListener('submit', event => guardarAvance(event, card, receta));
         });
 
-        // La receta más reciente se enfoca automáticamente
-        if (recetas.length) focusReceta(recetas[0]);
+        // En móviles se mantiene abierto el panel para que el paciente pueda registrar avances.
+        if (recetas.length && window.innerWidth >= 768) focusReceta(recetas[0]);
+    }
+
+    async function guardarAvance(event, card, receta) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector('button[type="submit"]');
+        const message = form.querySelector('.avance-mensaje');
+        const body = new FormData(form);
+        body.set('rut', recetaRut);
+        button.disabled = true;
+        message.textContent = 'Guardando...';
+        try {
+            const url = "{% url 'add_recipe_progress' 0 %}".replace('/0/', `/${receta.id}/`);
+            const response = await fetch(url, {method: 'POST', body});
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                const errors = data.errors ? Object.values(data.errors).flat().join(' ') : '';
+                message.textContent = errors || data.message || 'No se pudo guardar la actividad.';
+                return;
+            }
+            receta.avances = data.avances;
+            card.querySelector('.avances-lista').innerHTML = renderAvances(receta.avances);
+            form.reset();
+            message.textContent = 'Actividad registrada correctamente.';
+        } catch (error) {
+            console.error('Error al registrar actividad:', error);
+            message.textContent = 'No se pudo guardar la actividad. Intenta nuevamente.';
+        } finally {
+            button.disabled = false;
+        }
     }
 
     function restaurarSidebarReceta() {
+        recetaRut = '';
         const container = document.getElementById('receta-container');
         container.innerHTML = `
             <div class="flex items-center gap-2 mb-2 text-primary">
@@ -326,6 +390,9 @@
             <div id="receta-init-view">
                 <p class="text-[11px] text-slate-600 dark:text-slate-400 mb-3 font-medium">
                     Si tu médico te recomendó una actividad comunitaria, valídala aquí para encontrar tu grupo.
+                </p>
+                <p class="text-[11px] text-slate-600 dark:text-slate-400 mb-3">
+                    El acceso usa solo tu RUT: cualquier persona que lo conozca puede consultar y registrar avances.
                 </p>
                 <button onclick="showRutInput()"
                     class="w-full py-2.5 bg-primary text-white text-xs font-black rounded-xl hover:bg-primary/90 transition-all shadow-md">
